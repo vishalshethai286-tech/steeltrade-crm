@@ -1,0 +1,18 @@
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+* { scrollbar-width: thin; scrollbar-color: #cbd2dd transparent; }
+*::-webkit-scrollbar { width: 7px; height: 7px; }
+*::-webkit-scrollbar-thumb { background: #cbd2dd; border-radius: 9999px; }
+*::-webkit-scrollbar-track { background: transparent; }
+body { -webkit-font-smoothing: antialiased; }
+
+.nav-link { display:flex; align-items:center; gap:.6rem; padding:.55rem .7rem; border-radius:.55rem; color:#aab1c4; font-weight:500; transition:.15s; }
+.nav-link:hover { background:rgba(255,255,255,.06); color:#fff; }
+.nav-link.active { background:#3b6ff2; color:#fff; }
+.nav-link svg { opacity:.85; }
+
+@media print {
+  body * { visibility: hidden; }
+  #print-area, #print-area * { visibility: visible; }
+  #print-area { position: absolute; left: 0; top: 0; width: 100%; }
+  .no-print { display: none !important; }
+}
