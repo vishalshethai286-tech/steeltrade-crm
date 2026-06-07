@@ -125,7 +125,7 @@ const RFQs = {
   },
 
   blankItem() {
-    return { product: PRODUCT_CATEGORIES[0], size: '', schedule: '', grade: MATERIAL_GRADES[0], standard: STANDARDS[0], quantity: '', unit: UNITS[0], endConnection: '', pressureClass: '', specialRequirements: '', requiredDelivery: todayISO(45) };
+    return { product: PRODUCT_CATEGORIES[0], size: '', schedule: '', grade: MATERIAL_GRADES[0], standard: STANDARDS[0], quantity: '', unit: UNITS[0], endConnection: '', pressureClass: '', specialRequirements: '', requiredDelivery: todayISO(45), materialCodeId: null, materialCodeDesc: '' };
   },
 
   renderItemRows() {
@@ -133,7 +133,14 @@ const RFQs = {
     wrap.innerHTML = this.formItems.map((it, i) => `
       <div class="border border-ink-200 rounded-xl p-4 relative" data-idx="${i}">
         ${this.formItems.length > 1 ? `<button class="rf-item-del absolute top-3 right-3 text-ink-300 hover:text-rose-600" data-idx="${i}">${UI.icon('trash',15)}</button>` : ''}
-        <div class="text-xs font-semibold text-ink-500 mb-3">Item ${i + 1}</div>
+        <div class="flex items-center justify-between mb-3 pr-8">
+          <div class="text-xs font-semibold text-ink-500">Item ${i + 1}</div>
+          <button type="button" class="rf-item-pick text-xs font-medium text-brand-600 hover:text-brand-800 inline-flex items-center gap-1 px-2 py-1 rounded-md hover:bg-brand-50" data-idx="${i}">${UI.icon('search', 13)} Select from Material Code Database</button>
+        </div>
+        ${it.materialCodeId ? `<div class="mb-3 px-3 py-2 rounded-lg bg-brand-50 border border-brand-200 text-xs flex items-center justify-between gap-2">
+          <span><span class="font-mono font-semibold text-brand-700">${escapeHtml((Store.find('material_codes', it.materialCodeId) || {}).code || '')}</span> <span class="text-ink-500">— ${escapeHtml(it.materialCodeDesc)}</span></span>
+          <button type="button" class="rf-item-clear-code text-ink-400 hover:text-rose-600" data-idx="${i}" title="Clear linked code">${UI.icon('x', 13)}</button>
+        </div>` : ''}
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
           ${UI.field('Product', UI.select(`it-product-${i}`, PRODUCT_CATEGORIES, it.product))}
           ${UI.field('Size', UI.input(`it-size-${i}`, 'text', it.size, 'placeholder="e.g. 6\\""'))}
@@ -154,11 +161,41 @@ const RFQs = {
       this.formItems.splice(+b.dataset.idx, 1);
       this.renderItemRows();
     }));
+    wrap.querySelectorAll('.rf-item-clear-code').forEach(b => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      const idx = +b.dataset.idx;
+      this.formItems[idx].materialCodeId = null;
+      this.formItems[idx].materialCodeDesc = '';
+      this.renderItemRows();
+    }));
+    wrap.querySelectorAll('.rf-item-pick').forEach(b => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      const idx = +b.dataset.idx;
+      MaterialCodePicker.open((rec) => {
+        const it = this.formItems[idx];
+        const a = rec.attributes || {};
+        it.materialCodeId = rec.id;
+        it.materialCodeDesc = rec.description;
+        const cat = MC_CATEGORY_CONFIGS.find(c => c.key === rec.categoryKey);
+        if (cat) it.product = PRODUCT_CATEGORIES.find(p => p.toLowerCase().includes(cat.name.toLowerCase().split(' ')[0].toLowerCase())) || it.product;
+        if (a.size) it.size = a.size.name.replace(/^NPS\s*/, '');
+        if (a.schedule) it.schedule = a.schedule.name;
+        if (a.grade) it.grade = MATERIAL_GRADES.find(g => g.toLowerCase().includes(a.grade.abbreviation.toLowerCase().replace(/^[a-z]+/i, '').slice(0, 3))) || it.grade;
+        if (a.standard) it.standard = STANDARDS.find(s => s.toLowerCase().includes(a.standard.name.toLowerCase().replace('astm ', '').replace('asme ', ''))) || it.standard;
+        if (a.conn) it.endConnection = a.conn.name;
+        if (a.face && a.ftype) it.endConnection = `${a.ftype.name} / ${a.face.name}`;
+        if (a.schedule && a.schedule.group === 'Class') it.pressureClass = a.schedule.abbreviation + '#';
+        UI.toast(`Linked material code ${rec.code} — fields auto-filled`);
+        this.renderItemRows();
+      }, { onManual: () => UI.toast('Continue entering item details manually', 'info') });
+    }));
   },
 
   collectItems() {
-    return this.formItems.map((_, i) => ({
+    return this.formItems.map((it, i) => ({
       id: uid('RIT'),
+      materialCodeId: it.materialCodeId || null,
+      materialCodeDesc: it.materialCodeDesc || '',
       product: document.getElementById(`it-product-${i}`).value,
       size: document.getElementById(`it-size-${i}`).value.trim(),
       schedule: document.getElementById(`it-schedule-${i}`).value.trim(),

@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { key: 'customers',  label: 'Customers',   icon: 'building',  module: 'customers',  render: (p) => Customers.render(p) },
   { key: 'vendors',    label: 'Vendors',     icon: 'truck',     module: 'vendors',    render: (p) => Vendors.render(p) },
   { key: 'rfqs',       label: 'RFQs',        icon: 'file',      module: 'rfqs',       render: (p) => RFQs.render(p) },
+  { key: 'materialcodes', label: 'Material Codes', icon: 'clipboard', module: 'materialcodes', render: (p) => MaterialCodes.render(p) },
   { key: 'estimation', label: 'Estimation',  icon: 'dollar',    module: 'estimation', render: (p) => Estimation.render(p) },
   { key: 'quotations', label: 'Quotations',  icon: 'clipboard', module: 'quotations', render: (p) => Quotations.render(p) },
   { key: 'followups',  label: 'Follow-Ups',  icon: 'bell',      module: 'followups',  render: (p) => FollowUps.render(p) },

@@ -1,5 +1,5 @@
 /* ============================================================================
-   STEELTRADE CRM — Data Layer
+   STEELTRADE CRM �?" Data Layer
    Client-side data store backed by localStorage. Models a relational schema
    (see /docs/SCHEMA.md) for a B2B steel-pipe trading & export company.
    ========================================================================== */
@@ -63,13 +63,184 @@ const EXEC_DOC_TYPES = ['Invoice', 'Packing List', 'COO', 'MTC', 'BL/AWB', 'Deli
 
 const PERMISSIONS_MATRIX = {
   Admin:        { all: true },
-  Management:   { dashboards: 'rw', customers: 'rw', vendors: 'rw', rfqs: 'rw', estimation: 'rw', quotations: 'rw', followups: 'rw', orders: 'rw', execution: 'rw', payments: 'rw', reports: 'rw', settings: 'r' },
-  Sales:        { dashboards: 'r', customers: 'rw', vendors: 'r',  rfqs: 'rw', estimation: 'r',  quotations: 'rw', followups: 'rw', orders: 'r',  execution: 'r',  payments: 'r',  reports: 'r', settings: '-' },
-  Purchase:     { dashboards: 'r', customers: 'r',  vendors: 'rw', rfqs: 'r',  estimation: 'r',  quotations: '-',  followups: '-',  orders: 'r',  execution: 'r',  payments: 'r',  reports: 'r', settings: '-' },
-  Estimation:   { dashboards: 'r', customers: 'r',  vendors: 'r',  rfqs: 'r',  estimation: 'rw', quotations: 'r',  followups: '-',  orders: '-',  execution: '-',  payments: '-',  reports: 'r', settings: '-' },
-  Execution:    { dashboards: 'r', customers: 'r',  vendors: 'r',  rfqs: 'r',  estimation: '-',  quotations: 'r',  followups: '-',  orders: 'rw', execution: 'rw', payments: 'r',  reports: 'r', settings: '-' },
-  Accounts:     { dashboards: 'r', customers: 'r',  vendors: 'r',  rfqs: '-',  estimation: '-',  quotations: 'r',  followups: 'r',  orders: 'r',  execution: 'r',  payments: 'rw', reports: 'r', settings: '-' },
+  Management:   { dashboards: 'rw', customers: 'rw', vendors: 'rw', rfqs: 'rw', estimation: 'rw', quotations: 'rw', followups: 'rw', orders: 'rw', execution: 'rw', payments: 'rw', reports: 'rw', settings: 'r', materialcodes: 'rw' },
+  Sales:        { dashboards: 'r', customers: 'rw', vendors: 'r',  rfqs: 'rw', estimation: 'r',  quotations: 'rw', followups: 'rw', orders: 'r',  execution: 'r',  payments: 'r',  reports: 'r', settings: '-', materialcodes: 'r' },
+  Purchase:     { dashboards: 'r', customers: 'r',  vendors: 'rw', rfqs: 'r',  estimation: 'r',  quotations: '-',  followups: '-',  orders: 'r',  execution: 'r',  payments: 'r',  reports: 'r', settings: '-', materialcodes: 'r' },
+  Estimation:   { dashboards: 'r', customers: 'r',  vendors: 'r',  rfqs: 'r',  estimation: 'rw', quotations: 'r',  followups: '-',  orders: '-',  execution: '-',  payments: '-',  reports: 'r', settings: '-', materialcodes: 'rw' },
+  Execution:    { dashboards: 'r', customers: 'r',  vendors: 'r',  rfqs: 'r',  estimation: '-',  quotations: 'r',  followups: '-',  orders: 'rw', execution: 'rw', payments: 'r',  reports: 'r', settings: '-', materialcodes: 'r' },
+  Accounts:     { dashboards: 'r', customers: 'r',  vendors: 'r',  rfqs: '-',  estimation: '-',  quotations: 'r',  followups: 'r',  orders: 'r',  execution: 'r',  payments: 'rw', reports: 'r', settings: '-', materialcodes: 'r' },
 };
+
+/* ---------------------------------------------------------------------------
+   Material Code Database �?" master data configuration
+   This drives the SKU code-generation engine. Each category defines an
+   ordered list of classification fields (each backed by a master table),
+   the abbreviation-based code format, and a description template. Admins
+   can view/extend the abbreviation master & required-field rules from
+   Settings �?' Material Code Setup (mirrors `code_generation_rules` /
+   `abbreviation_master` relational tables).
+--------------------------------------------------------------------------- */
+const MC_ABBREVIATIONS = [
+  // Material families
+  { term: 'Stainless Steel', abbr: 'SS', group: 'Material Family' },
+  { term: 'Carbon Steel', abbr: 'CS', group: 'Material Family' },
+  { term: 'Alloy Steel', abbr: 'AS', group: 'Material Family' },
+  { term: 'Duplex Stainless Steel', abbr: 'DSS', group: 'Material Family' },
+  { term: 'Super Duplex Stainless Steel', abbr: 'SDSS', group: 'Material Family' },
+  { term: 'Low Temperature Carbon Steel', abbr: 'LTCS', group: 'Material Family' },
+  // Pipe / tube manufacturing forms
+  { term: 'Seamless', abbr: 'SMLS', group: 'Product Form' },
+  { term: 'Welded', abbr: 'WLD', group: 'Product Form' },
+  { term: 'ERW', abbr: 'ERW', group: 'Product Form' },
+  // Fitting types
+  { term: 'Elbow 90° Long Radius', abbr: 'ELB90LR', group: 'Fitting Type' },
+  { term: 'Elbow 45° Long Radius', abbr: 'ELB45LR', group: 'Fitting Type' },
+  { term: 'Equal Tee', abbr: 'TEE', group: 'Fitting Type' },
+  { term: 'Concentric Reducer', abbr: 'REDCON', group: 'Fitting Type' },
+  { term: 'Eccentric Reducer', abbr: 'REDECC', group: 'Fitting Type' },
+  { term: 'Cap', abbr: 'CAP', group: 'Fitting Type' },
+  { term: 'Coupling', abbr: 'CPLG', group: 'Fitting Type' },
+  { term: 'Union', abbr: 'UNION', group: 'Fitting Type' },
+  { term: 'Plug', abbr: 'PLUG', group: 'Fitting Type' },
+  { term: 'Hex Nipple', abbr: 'NIPPLE', group: 'Fitting Type' },
+  // Connection / weld types
+  { term: 'Butt Weld', abbr: 'BW', group: 'End Connection' },
+  { term: 'Socket Weld', abbr: 'SW', group: 'End Connection' },
+  { term: 'Threaded (NPT)', abbr: 'THD', group: 'End Connection' },
+  // Flange types
+  { term: 'Weld Neck', abbr: 'WN', group: 'Flange Type' },
+  { term: 'Slip-On', abbr: 'SO', group: 'Flange Type' },
+  { term: 'Blind', abbr: 'BLND', group: 'Flange Type' },
+  { term: 'Socket Weld Flange', abbr: 'SWF', group: 'Flange Type' },
+  { term: 'Threaded Flange', abbr: 'THDF', group: 'Flange Type' },
+  { term: 'Lap Joint', abbr: 'LJ', group: 'Flange Type' },
+  // Face types
+  { term: 'Raised Face', abbr: 'RF', group: 'Face Type' },
+  { term: 'Flat Face', abbr: 'FF', group: 'Face Type' },
+  { term: 'Ring Type Joint', abbr: 'RTJ', group: 'Face Type' },
+  // Fastener types
+  { term: 'Stud Bolt', abbr: 'SB', group: 'Fastener Type' },
+  { term: 'Hex Head Bolt', abbr: 'HHB', group: 'Fastener Type' },
+  { term: 'Hex Nut', abbr: 'NUT', group: 'Fastener Type' },
+  { term: 'Flat Washer', abbr: 'WSHR', group: 'Fastener Type' },
+];
+
+const MC_CATEGORY_CONFIGS = [
+  {
+    key: 'pipes', name: 'Pipes', abbr: 'PIPE',
+    fields: [
+      { key: 'form',     label: 'Pipe Type (Manufacturing)', table: 'mc_types',     group: 'Product Form' },
+      { key: 'family',   label: 'Material Family',           table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',                     table: 'mc_grades',    dependsOn: 'family' },
+      { key: 'size',     label: 'Size (NPS)',                table: 'mc_sizes' },
+      { key: 'schedule', label: 'Schedule',                  table: 'mc_schedules', group: 'Schedule' },
+      { key: 'standard', label: 'Standard',                  table: 'mc_standards' },
+    ],
+    required: ['form', 'family', 'grade', 'size', 'schedule'],
+    codeParts: c => [c.abbreviation, c.form && c.form.abbreviation, c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.size && c.size.abbreviation, c.schedule && c.schedule.abbreviation],
+    describe: c => `${c.form ? c.form.name : ''} ${c.family ? c.family.name : ''} Pipe, ${c.standard ? c.standard.abbreviation + ' ' : ''}${c.grade ? c.grade.abbreviation : ''}, Size ${c.size ? c.size.name : ''}, Schedule ${c.schedule ? c.schedule.abbreviation : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['PIPE-SMLS-SS-TP304L-6IN-SCH40S', 'PIPE-WLD-CS-A106GRB-12IN-STD'],
+  },
+  {
+    key: 'tubes', name: 'Tubes', abbr: 'TUBE',
+    fields: [
+      { key: 'form',     label: 'Tube Type (Manufacturing)', table: 'mc_types',     group: 'Product Form' },
+      { key: 'family',   label: 'Material Family',           table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',                     table: 'mc_grades',    dependsOn: 'family' },
+      { key: 'size',     label: 'Outside Diameter (OD)',     table: 'mc_sizes' },
+      { key: 'schedule', label: 'Wall Thickness',            table: 'mc_schedules', group: 'Thickness' },
+      { key: 'standard', label: 'Standard',                  table: 'mc_standards' },
+    ],
+    required: ['form', 'family', 'grade', 'size', 'schedule'],
+    codeParts: c => [c.abbreviation, c.form && c.form.abbreviation, c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.size && c.size.abbreviation, c.schedule && c.schedule.abbreviation],
+    describe: c => `${c.form ? c.form.name : ''} ${c.family ? c.family.name : ''} Tube, ${c.standard ? c.standard.abbreviation + ' ' : ''}${c.grade ? c.grade.abbreviation : ''}, OD ${c.size ? c.size.name : ''}, Wall Thickness ${c.schedule ? c.schedule.abbreviation : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['TUBE-SMLS-SS-TP316L-25MMOD-2.0MMWT'],
+  },
+  {
+    key: 'bw_fittings', name: 'Buttweld Fittings', abbr: 'BW',
+    fields: [
+      { key: 'fitting',  label: 'Fitting Type',     table: 'mc_types',     group: 'Fitting Type' },
+      { key: 'form',     label: 'Manufacturing',    table: 'mc_types',     group: 'Product Form' },
+      { key: 'family',   label: 'Material Family',  table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',            table: 'mc_grades',    dependsOn: 'family' },
+      { key: 'size',     label: 'Size (NPS)',       table: 'mc_sizes' },
+      { key: 'schedule', label: 'Schedule',         table: 'mc_schedules', group: 'Schedule' },
+      { key: 'standard', label: 'Standard',         table: 'mc_standards' },
+    ],
+    required: ['fitting', 'family', 'grade', 'size', 'schedule'],
+    codeParts: c => [c.abbreviation, c.form && c.form.abbreviation, c.fitting && c.fitting.abbreviation, c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.size && c.size.abbreviation, c.schedule && c.schedule.abbreviation],
+    describe: c => `Buttweld ${c.fitting ? c.fitting.name : ''}${c.form ? ' (' + c.form.name + ')' : ''}, ${c.family ? c.family.name : ''} ${c.grade ? c.grade.abbreviation : ''}, Size ${c.size ? c.size.name : ''}, Schedule ${c.schedule ? c.schedule.abbreviation : ''}, ${c.standard ? c.standard.abbreviation : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['BW-SMLS-ELBOW90LR-SS-TP316L-6IN-SCH40S'],
+  },
+  {
+    key: 'sw_fittings', name: 'Forged / Socket-Weld Fittings', abbr: 'SW',
+    fields: [
+      { key: 'fitting',  label: 'Fitting Type',      table: 'mc_types',     group: 'Fitting Type' },
+      { key: 'conn',     label: 'End Connection',    table: 'mc_attributes', group: 'End Connection' },
+      { key: 'family',   label: 'Material Family',   table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',             table: 'mc_grades',    dependsOn: 'family' },
+      { key: 'size',     label: 'Size (NPS)',        table: 'mc_sizes' },
+      { key: 'schedule', label: 'Pressure Class',    table: 'mc_schedules', group: 'Class' },
+      { key: 'standard', label: 'Standard',          table: 'mc_standards' },
+    ],
+    required: ['fitting', 'conn', 'family', 'grade', 'size', 'schedule'],
+    codeParts: c => [c.conn && c.conn.abbreviation, c.fitting && c.fitting.abbreviation, c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.size && c.size.abbreviation, c.schedule && c.schedule.abbreviation],
+    describe: c => `Forged ${c.fitting ? c.fitting.name : ''}, ${c.conn ? c.conn.name : ''} End, ${c.family ? c.family.name : ''} ${c.grade ? c.grade.abbreviation : ''}, Size ${c.size ? c.size.name : ''}, Class ${c.schedule ? c.schedule.abbreviation : ''}, ${c.standard ? c.standard.abbreviation : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['SW-ELB90LR-SS-F316L-1IN-3000LB-B16.11'],
+  },
+  {
+    key: 'flanges', name: 'Flanges', abbr: 'FLG',
+    fields: [
+      { key: 'ftype',    label: 'Flange Type',     table: 'mc_types',      group: 'Flange Type' },
+      { key: 'face',     label: 'Face Type',       table: 'mc_attributes', group: 'Face Type' },
+      { key: 'family',   label: 'Material Family', table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',           table: 'mc_grades',     dependsOn: 'family' },
+      { key: 'schedule', label: 'Pressure Class',  table: 'mc_schedules',  group: 'Class' },
+      { key: 'size',     label: 'Size (NPS)',      table: 'mc_sizes' },
+      { key: 'standard', label: 'Standard',        table: 'mc_standards' },
+    ],
+    required: ['ftype', 'face', 'family', 'grade', 'schedule', 'size'],
+    codeParts: c => [c.abbreviation, (c.ftype && c.face) ? (c.ftype.abbreviation + c.face.abbreviation) : (c.ftype ? c.ftype.abbreviation : ''), c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.schedule && c.schedule.abbreviation, c.size && c.size.abbreviation, c.standard && c.standard.abbreviation],
+    describe: c => `${c.ftype ? c.ftype.name : ''} Flange, ${c.face ? c.face.name : ''}, ${c.family ? c.family.name : ''} ${c.grade ? c.grade.abbreviation : ''}, Class ${c.schedule ? c.schedule.abbreviation : ''}, Size ${c.size ? c.size.name : ''}, ${c.standard ? c.standard.abbreviation : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['FLG-WNRF-SS-F304L-150-6IN-ASMEB16.5'],
+  },
+  {
+    key: 'plates', name: 'Plates & Sheets', abbr: 'PL',
+    fields: [
+      { key: 'family',   label: 'Material Family', table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',           table: 'mc_grades',    dependsOn: 'family' },
+      { key: 'schedule', label: 'Thickness',       table: 'mc_schedules', group: 'Thickness' },
+      { key: 'size',     label: 'Size / Sheet Dimension', table: 'mc_sizes' },
+      { key: 'standard', label: 'Standard',        table: 'mc_standards' },
+    ],
+    required: ['family', 'grade', 'schedule', 'standard'],
+    codeParts: c => [c.abbreviation, c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.schedule && c.schedule.abbreviation, c.size && c.size.abbreviation, c.standard && c.standard.abbreviation],
+    describe: c => `${c.family ? c.family.name : ''} Plate, ${c.standard ? c.standard.abbreviation + ' ' : ''}${c.grade ? c.grade.abbreviation : ''}, Thickness ${c.schedule ? c.schedule.abbreviation : ''}${c.size ? ', Size ' + c.size.name : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['PL-SS-A240TP304L-10MM-2500X1250-ASTMA240'],
+  },
+  {
+    key: 'fasteners', name: 'Fasteners', abbr: 'FAST',
+    fields: [
+      { key: 'ftype',    label: 'Fastener Type',   table: 'mc_types',     group: 'Fastener Type' },
+      { key: 'family',   label: 'Material Family', table: 'mc_families' },
+      { key: 'grade',    label: 'Grade',           table: 'mc_grades',    dependsOn: 'family' },
+      { key: 'size',     label: 'Size x Length',   table: 'mc_sizes' },
+      { key: 'standard', label: 'Standard',        table: 'mc_standards' },
+    ],
+    required: ['ftype', 'family', 'grade', 'size', 'standard'],
+    codeParts: c => [c.abbreviation, c.ftype && c.ftype.abbreviation, c.family && c.family.abbreviation, c.grade && c.grade.abbreviation, c.size && c.size.abbreviation, c.standard && c.standard.abbreviation],
+    describe: c => `${c.ftype ? c.ftype.name : ''}, ${c.family ? c.family.name : ''} Grade ${c.grade ? c.grade.abbreviation : ''}, Size ${c.size ? c.size.name : ''}, ${c.standard ? c.standard.abbreviation : ''}`.replace(/\s+/g, ' ').trim(),
+    examples: ['FAST-SB-AS-B7-M24X150-A193'],
+  },
+];
+function mcConfig(key) { return MC_CATEGORY_CONFIGS.find(c => c.key === key); }
+// Generate {code, description} from a category config + a map of selected master records
+function mcGenerate(cfg, sel) {
+  const ctx = Object.assign({ abbr: cfg.abbr, abbreviation: cfg.abbr }, sel);
+  const code = cfg.codeParts(ctx).filter(Boolean).join('-').toUpperCase().replace(/[^A-Z0-9.\-\/]/g, '');
+  const description = cfg.describe(ctx);
+  return { code, description };
+}
 
 /* ---------------------------------------------------------------------------
    Utility helpers
@@ -83,14 +254,14 @@ function todayISO(offsetDays = 0) {
   return d.toISOString().slice(0, 10);
 }
 function fmtDate(iso) {
-  if (!iso) return '—';
+  if (!iso) return '�?"';
   const d = new Date(iso);
   if (isNaN(d)) return iso;
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 function fmtMoney(val, ccy = 'USD') {
-  if (val === undefined || val === null || isNaN(val)) return '—';
-  const symbols = { USD: '$', EUR: '€', AED: 'AED ', INR: '₹', GBP: '£', SAR: 'SAR ' };
+  if (val === undefined || val === null || isNaN(val)) return '�?"';
+  const symbols = { USD: '$', EUR: '�,�', AED: 'AED ', INR: '�,�', GBP: '£', SAR: 'SAR ' };
   return (symbols[ccy] || ccy + ' ') + Number(val).toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 function daysBetween(a, b) {
@@ -110,7 +281,7 @@ function escapeHtml(s) {
 }
 
 /* ---------------------------------------------------------------------------
-   Store — thin persistence wrapper around localStorage
+   Store �?" thin persistence wrapper around localStorage
 --------------------------------------------------------------------------- */
 const Store = {
   data: null,
@@ -180,7 +351,7 @@ function notify(userId, title, message, link, type = 'info') {
 }
 
 /* ---------------------------------------------------------------------------
-   Auth — simple session-based auth using localStorage
+   Auth �?" simple session-based auth using localStorage
 --------------------------------------------------------------------------- */
 const SESSION_KEY = 'steeltrade_crm_session';
 const Auth = {
@@ -219,6 +390,157 @@ const Auth = {
 };
 
 /* ---------------------------------------------------------------------------
+   Seed Material Code Database master tables + realistic SKU records
+--------------------------------------------------------------------------- */
+function seedMaterialCodeMasters(db) {
+  const admin = db.users.find(u => u.role === 'Admin');
+  const by = admin ? admin.id : null;
+  const created = todayISO(-rand(150, 500));
+  const mk = (table, fields) => {
+    const r = Object.assign({ id: uid('MC'), active: true, parentId: null, group: null, description: '',
+      createdBy: by, updatedBy: by, createdAt: created, updatedAt: created }, fields);
+    db[table].push(r);
+    return r;
+  };
+
+  MC_CATEGORY_CONFIGS.forEach(cfg => mk('mc_categories', { name: cfg.name, abbreviation: cfg.abbr, key: cfg.key, description: `${cfg.name} classification hierarchy & SKU code generation rules.` }));
+  MC_ABBREVIATIONS.forEach(a => mk('mc_abbreviations', { name: a.term, abbreviation: a.abbreviation, group: a.group }));
+
+  const forms = {};
+  [['Seamless', 'SMLS'], ['Welded', 'WLD'], ['ERW', 'ERW']].forEach(([n, a]) => forms[a] = mk('mc_types', { name: n, abbreviation: a, group: 'Product Form' }));
+
+  const fittings = {};
+  [['Elbow 90° Long Radius', 'ELB90LR'], ['Elbow 45° Long Radius', 'ELB45LR'], ['Equal Tee', 'TEE'],
+   ['Concentric Reducer', 'REDCON'], ['Eccentric Reducer', 'REDECC'], ['Cap', 'CAP'],
+   ['Coupling', 'CPLG'], ['Union', 'UNION'], ['Plug', 'PLUG'], ['Hex Nipple', 'NIPPLE']]
+    .forEach(([n, a]) => fittings[a] = mk('mc_types', { name: n, abbreviation: a, group: 'Fitting Type' }));
+
+  const ftypes = {};
+  [['Weld Neck', 'WN'], ['Slip-On', 'SO'], ['Blind', 'BLND'], ['Socket Weld Flange', 'SWF'], ['Threaded Flange', 'THDF'], ['Lap Joint', 'LJ']]
+    .forEach(([n, a]) => ftypes[a] = mk('mc_types', { name: n, abbreviation: a, group: 'Flange Type' }));
+
+  const fasttypes = {};
+  [['Stud Bolt', 'SB'], ['Hex Head Bolt', 'HHB'], ['Hex Nut', 'NUT'], ['Flat Washer', 'WSHR']]
+    .forEach(([n, a]) => fasttypes[a] = mk('mc_types', { name: n, abbreviation: a, group: 'Fastener Type' }));
+
+  const fam = {};
+  [['Stainless Steel', 'SS'], ['Carbon Steel', 'CS'], ['Alloy Steel', 'AS'],
+   ['Duplex Stainless Steel', 'DSS'], ['Super Duplex Stainless Steel', 'SDSS'], ['Low Temperature Carbon Steel', 'LTCS']]
+    .forEach(([n, a]) => fam[a] = mk('mc_families', { name: n, abbreviation: a }));
+
+  const grade = (familyAbbr, name, abbr) => mk('mc_grades', { name, abbreviation: abbr, parentId: fam[familyAbbr].id });
+  const g = {
+    TP304: grade('SS', 'TP304', 'TP304'), TP304L: grade('SS', 'TP304L', 'TP304L'),
+    TP316: grade('SS', 'TP316', 'TP316'), TP316L: grade('SS', 'TP316L', 'TP316L'),
+    TP321: grade('SS', 'TP321', 'TP321'),
+    F304L: grade('SS', 'F304L (Forged Stainless)', 'F304L'), F316L: grade('SS', 'F316L (Forged Stainless)', 'F316L'),
+    A106GRB: grade('CS', 'A106 Grade B', 'A106GRB'), A53GRB: grade('CS', 'A53 Grade B', 'A53GRB'),
+    A105: grade('CS', 'A105 (Forged Carbon Steel)', 'A105'), WCB: grade('CS', 'A216 WCB (Cast Carbon Steel)', 'WCB'),
+    P11: grade('AS', 'A335 Grade P11', 'P11'), P22: grade('AS', 'A335 Grade P22', 'P22'),
+    B7: grade('AS', 'ASTM A193 Grade B7', 'B7'), B16: grade('AS', 'ASTM A193 Grade B16', 'B16'),
+    S31803: grade('DSS', 'UNS S31803 (Duplex 2205)', 'S31803'),
+    S32750: grade('SDSS', 'UNS S32750 (Super Duplex 2507)', 'S32750'),
+    A333GR6: grade('LTCS', 'A333 Grade 6', 'A333GR6'),
+  };
+
+  const sz = {};
+  ['1/2IN', '3/4IN', '1IN', '1-1/2IN', '2IN', '3IN', '4IN', '6IN', '8IN', '10IN', '12IN', '16IN', '20IN', '24IN']
+    .forEach(s => sz['NPS-' + s] = mk('mc_sizes', { name: 'NPS ' + s.replace('IN', '"'), abbreviation: s, group: 'NPS' }));
+  ['25', '38', '50', '63.5'].forEach(s => sz['OD-' + s] = mk('mc_sizes', { name: 'OD ' + s + ' mm', abbreviation: s + 'MMOD', group: 'Outside Diameter' }));
+  ['2500x1250', '3000x1500', '6000x2000'].forEach(s => sz['PL-' + s] = mk('mc_sizes', { name: s.replace('x', ' x ') + ' mm sheet', abbreviation: s.toUpperCase().replace('X', 'X') + 'MM', group: 'Sheet Size' }));
+  ['M16x100', 'M20x120', 'M24x150', 'M30x180'].forEach(s => sz['FAST-' + s] = mk('mc_sizes', { name: s, abbreviation: s.toUpperCase(), group: 'Fastener Size' }));
+
+  const sch = {};
+  ['SCH10S', 'SCH40S', 'SCH80S', 'STD', 'XS', 'SCH40', 'SCH80', 'SCH160'].forEach(s => sch['SCH-' + s] = mk('mc_schedules', { name: 'Schedule ' + s.replace('SCH', ''), abbreviation: s, group: 'Schedule' }));
+  ['1.5', '2.0', '3.0'].forEach(s => sch['WT-' + s] = mk('mc_schedules', { name: 'Wall Thickness ' + s + ' mm', abbreviation: s + 'MMWT', group: 'Thickness' }));
+  ['6', '8', '10', '12', '16', '20', '25'].forEach(s => sch['THK-' + s] = mk('mc_schedules', { name: 'Thickness ' + s + ' mm', abbreviation: s + 'MM', group: 'Thickness' }));
+  ['150', '300', '600', '900', '1500', '2500'].forEach(s => sch['CLS-' + s] = mk('mc_schedules', { name: 'Pressure Class ' + s + '#', abbreviation: s, group: 'Class' }));
+  ['3000', '6000', '9000'].forEach(s => sch['SWCLS-' + s] = mk('mc_schedules', { name: 'Class ' + s + '# (Socket Weld/Threaded)', abbreviation: s + 'LB', group: 'Class' }));
+
+  const std = {};
+  [['ASTM A312', 'A312'], ['ASTM A106', 'A106'], ['ASTM A53', 'A53'], ['ASTM A333', 'A333'], ['ASTM A335', 'A335'], ['ASTM A790', 'A790'],
+   ['ASME B16.9', 'B16.9'], ['ASME B16.11', 'B16.11'], ['ASME B16.5', 'B16.5'], ['ASME B16.47', 'B16.47'], ['MSS SP-43', 'SP43'],
+   ['ASTM A240', 'A240'], ['ASME SA-516', 'SA516'], ['ASTM A193', 'A193'], ['ASTM A194', 'A194'], ['API 5L', 'API5L']]
+    .forEach(([n, a]) => std[a] = mk('mc_standards', { name: n, abbreviation: a }));
+
+  const conn = {};
+  [['Butt Weld', 'BW'], ['Socket Weld', 'SW'], ['Threaded (NPT)', 'THD']].forEach(([n, a]) => conn[a] = mk('mc_attributes', { name: n, abbreviation: a, group: 'End Connection' }));
+  const face = {};
+  [['Raised Face', 'RF'], ['Flat Face', 'FF'], ['Ring Type Joint', 'RTJ']].forEach(([n, a]) => face[a] = mk('mc_attributes', { name: n, abbreviation: a, group: 'Face Type' }));
+
+  /* ---- Generate realistic material_codes records per category using the engine ---- */
+  const seedSet = [
+    // Pipes
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.SS, grade: g.TP304L, size: sz['NPS-6IN'], schedule: sch['SCH-SCH40S'], standard: std.A312 } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.SS, grade: g.TP316L, size: sz['NPS-8IN'], schedule: sch['SCH-SCH40S'], standard: std.A312 } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.SS, grade: g.TP316L, size: sz['NPS-4IN'], schedule: sch['SCH-SCH80S'], standard: std.A312 } },
+    { cat: 'pipes', sel: { form: forms.WLD,  family: fam.CS, grade: g.A106GRB, size: sz['NPS-12IN'], schedule: sch['SCH-STD'], standard: std.A106 } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.CS, grade: g.A106GRB, size: sz['NPS-2IN'], schedule: sch['SCH-SCH40'], standard: std.A106 } },
+    { cat: 'pipes', sel: { form: forms.WLD,  family: fam.CS, grade: g.A106GRB, size: sz['NPS-16IN'], schedule: sch['SCH-STD'], standard: std.API5L } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.AS, grade: g.P11, size: sz['NPS-10IN'], schedule: sch['SCH-SCH80'], standard: std.A335 } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.DSS, grade: g.S31803, size: sz['NPS-6IN'], schedule: sch['SCH-SCH40S'], standard: std.A790 } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.SDSS, grade: g.S32750, size: sz['NPS-8IN'], schedule: sch['SCH-SCH80S'], standard: std.A790 } },
+    { cat: 'pipes', sel: { form: forms.SMLS, family: fam.LTCS, grade: g.A333GR6, size: sz['NPS-3IN'], schedule: sch['SCH-SCH80'], standard: std.A333 } },
+    // Tubes
+    { cat: 'tubes', sel: { form: forms.SMLS, family: fam.SS, grade: g.TP316L, size: sz['OD-25'], schedule: sch['WT-2.0'], standard: std.A213 || std.A312 } },
+    { cat: 'tubes', sel: { form: forms.SMLS, family: fam.SS, grade: g.TP304L, size: sz['OD-38'], schedule: sch['WT-1.5'], standard: std.A312 } },
+    { cat: 'tubes', sel: { form: forms.WLD,  family: fam.CS, grade: g.A106GRB, size: sz['OD-50'], schedule: sch['WT-3.0'], standard: std.A53 } },
+    // Buttweld fittings
+    { cat: 'bw_fittings', sel: { fitting: fittings.ELB90LR, form: forms.SMLS, family: fam.SS, grade: g.TP316L, size: sz['NPS-6IN'], schedule: sch['SCH-SCH40S'], standard: std['B16.9'] } },
+    { cat: 'bw_fittings', sel: { fitting: fittings.TEE, form: forms.SMLS, family: fam.SS, grade: g.TP304L, size: sz['NPS-4IN'], schedule: sch['SCH-SCH40S'], standard: std['B16.9'] } },
+    { cat: 'bw_fittings', sel: { fitting: fittings.REDCON, form: forms.SMLS, family: fam.CS, grade: g.A106GRB, size: sz['NPS-8IN'], schedule: sch['SCH-STD'], standard: std['B16.9'] } },
+    { cat: 'bw_fittings', sel: { fitting: fittings.ELB45LR, form: forms.SMLS, family: fam.SS, grade: g.TP316L, size: sz['NPS-2IN'], schedule: sch['SCH-SCH80S'], standard: std['B16.9'] } },
+    { cat: 'bw_fittings', sel: { fitting: fittings.CAP, form: forms.SMLS, family: fam.CS, grade: g.A106GRB, size: sz['NPS-12IN'], schedule: sch['SCH-STD'], standard: std['B16.9'] } },
+    // Forged / Socket-weld fittings
+    { cat: 'sw_fittings', sel: { fitting: fittings.ELB90LR, conn: conn.SW, family: fam.SS, grade: g.F316L, size: sz['NPS-1IN'], schedule: sch['SWCLS-3000'], standard: std['B16.11'] } },
+    { cat: 'sw_fittings', sel: { fitting: fittings.TEE, conn: conn.SW, family: fam.SS, grade: g.F304L, size: sz['NPS-3/4IN'], schedule: sch['SWCLS-3000'], standard: std['B16.11'] } },
+    { cat: 'sw_fittings', sel: { fitting: fittings.UNION, conn: conn.THD, family: fam.CS, grade: g.A105, size: sz['NPS-1/2IN'], schedule: sch['SWCLS-6000'], standard: std['B16.11'] } },
+    { cat: 'sw_fittings', sel: { fitting: fittings.CPLG, conn: conn.SW, family: fam.SS, grade: g.F316L, size: sz['NPS-2IN'], schedule: sch['SWCLS-3000'], standard: std['B16.11'] } },
+    { cat: 'sw_fittings', sel: { fitting: fittings.NIPPLE, conn: conn.THD, family: fam.CS, grade: g.A105, size: sz['NPS-1IN'], schedule: sch['SWCLS-6000'], standard: std['B16.11'] } },
+    // Flanges
+    { cat: 'flanges', sel: { ftype: ftypes.WN, face: face.RF, family: fam.SS, grade: g.F304L, schedule: sch['CLS-150'], size: sz['NPS-6IN'], standard: std['B16.5'] } },
+    { cat: 'flanges', sel: { ftype: ftypes.SO, face: face.RF, family: fam.CS, grade: g.A105, schedule: sch['CLS-300'], size: sz['NPS-8IN'], standard: std['B16.5'] } },
+    { cat: 'flanges', sel: { ftype: ftypes.BLND, face: face.RF, family: fam.SS, grade: g.F316L, schedule: sch['CLS-150'], size: sz['NPS-4IN'], standard: std['B16.5'] } },
+    { cat: 'flanges', sel: { ftype: ftypes.WN, face: face.RTJ, family: fam.AS, grade: g.B16, schedule: sch['CLS-900'], size: sz['NPS-3IN'], standard: std['B16.5'] } },
+    { cat: 'flanges', sel: { ftype: ftypes.SWF, face: face.RF, family: fam.SS, grade: g.F316L, schedule: sch['CLS-300'], size: sz['NPS-2IN'], standard: std['B16.5'] } },
+    { cat: 'flanges', sel: { ftype: ftypes.LJ, face: face.RF, family: fam.CS, grade: g.A105, schedule: sch['CLS-150'], size: sz['NPS-12IN'], standard: std['B16.47'] } },
+    // Plates & Sheets
+    { cat: 'plates', sel: { family: fam.SS, grade: g.TP304L, schedule: sch['THK-10'], size: sz['PL-2500x1250'], standard: std.A240 } },
+    { cat: 'plates', sel: { family: fam.SS, grade: g.TP316L, schedule: sch['THK-12'], size: sz['PL-3000x1500'], standard: std.A240 } },
+    { cat: 'plates', sel: { family: fam.CS, grade: g.WCB, schedule: sch['THK-20'], size: sz['PL-6000x2000'], standard: std.SA516 } },
+    // Fasteners
+    { cat: 'fasteners', sel: { ftype: fasttypes.SB, family: fam.AS, grade: g.B7, size: sz['FAST-M16x100'], standard: std.A193 } },
+    { cat: 'fasteners', sel: { ftype: fasttypes.SB, family: fam.SS, grade: g.TP316, size: sz['FAST-M20x120'], standard: std.A193 } },
+    { cat: 'fasteners', sel: { ftype: fasttypes.NUT, family: fam.AS, grade: g.B16, size: sz['FAST-M24x150'], standard: std.A194 } },
+    { cat: 'fasteners', sel: { ftype: fasttypes.HHB, family: fam.SS, grade: g.TP304, size: sz['FAST-M30x180'], standard: std.A193 } },
+  ];
+
+  const seenCodes = new Set();
+  seedSet.forEach((entry, idx) => {
+    const cfg = mcConfig(entry.cat);
+    const cat = db.mc_categories.find(c => c.key === entry.cat);
+    const { code, description } = mcGenerate(cfg, entry.sel);
+    if (seenCodes.has(code)) return; // skip accidental dup combos in seed list
+    seenCodes.add(code);
+    const rec = {
+      id: uid('SKU'), code, description, autoDescription: description,
+      categoryId: cat.id, categoryKey: cfg.key,
+      attributes: Object.keys(entry.sel).reduce((o, k) => { const v = entry.sel[k]; if (v) o[k] = { id: v.id, name: v.name, abbreviation: v.abbreviation }; return o; }, {}),
+      revision: 1, previousVersionId: null,
+      active: Math.random() > 0.06,
+      usageCount: 0,
+      createdBy: by, updatedBy: by,
+      createdAt: todayISO(-rand(5, 300)), updatedAt: todayISO(-rand(0, 5)),
+    };
+    db.material_codes.push(rec);
+    db.material_code_audit_logs.push({
+      id: uid('MCA'), materialCodeId: rec.id, action: 'created', field: null, oldValue: null, newValue: code,
+      note: `Material code ${code} generated and saved.`, userId: by, userName: admin ? admin.name : 'System', timestamp: rec.createdAt + 'T09:00:00.000Z',
+    });
+  });
+}
+
+/* ---------------------------------------------------------------------------
    Seed database
 --------------------------------------------------------------------------- */
 function seedDatabase() {
@@ -229,6 +551,10 @@ function seedDatabase() {
     sales_orders: [], purchase_orders: [], execution_tasks: [], documents: [],
     invoices: [], vendor_invoices: [], payments: [], vendor_payments: [],
     activity_logs: [], notifications: [], saved_filters: [],
+    // Material Code Database (SKU master) �?" relational master tables
+    mc_categories: [], mc_types: [], mc_families: [], mc_grades: [],
+    mc_sizes: [], mc_schedules: [], mc_standards: [], mc_attributes: [],
+    mc_abbreviations: [], material_codes: [], material_code_audit_logs: [],
   };
 
   /* ---- Users ---- */
@@ -382,7 +708,7 @@ function seedDatabase() {
         quantity: rand(5, 500),
         unit: pick(UNITS),
         endConnection: pick(['Buttweld','Threaded','Socket Weld','Flanged','Grooved']),
-        pressureClass: pick(['150#','300#','600#','900#','PN16','PN40','—']),
+        pressureClass: pick(['150#','300#','600#','900#','PN16','PN40','�?"']),
         specialRequirements: Math.random() > 0.6 ? pick(['NACE MR0175 compliance required','100% RT required','PMI testing mandatory','Hydrotest certificate needed']) : '',
         requiredDelivery: todayISO(rand(30, 120)),
       };
@@ -482,8 +808,8 @@ function seedDatabase() {
           type: pick(FOLLOWUP_TYPES), dueDate: todayISO(dueOffset),
           assignedTo: salesPerson.id, mode: pick(FOLLOWUP_MODES),
           status: fStatus,
-          notes: pick(['Customer reviewing internally, will revert next week.','Awaiting budget approval from their finance team.','Discussed technical clarifications on wall thickness.','Requested revised pricing with extended payment terms.','Following up after long silence — confirm if still interested.']),
-          nextAction: pick(['Send reminder email','Call procurement manager','Schedule technical call','Share revised quotation','Close out — no further interest']),
+          notes: pick(['Customer reviewing internally, will revert next week.','Awaiting budget approval from their finance team.','Discussed technical clarifications on wall thickness.','Requested revised pricing with extended payment terms.','Following up after long silence �?" confirm if still interested.']),
+          nextAction: pick(['Send reminder email','Call procurement manager','Schedule technical call','Share revised quotation','Close out �?" no further interest']),
           createdAt: qDate,
         });
       }
@@ -581,6 +907,9 @@ function seedDatabase() {
       }
     }
   }
+
+  /* ---- Material Code Database (SKU master) ---- */
+  seedMaterialCodeMasters(db);
 
   /* ---- Notifications (sample for first sales user) ---- */
   if (salesUsers[0]) {

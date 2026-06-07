@@ -8,6 +8,7 @@ const Settings = {
     { key: 'users', label: 'Users & Roles' },
     { key: 'permissions', label: 'Permissions Matrix' },
     { key: 'lookups', label: 'Lookup Data' },
+    { key: 'materialcodes', label: 'Material Code Setup' },
     { key: 'system', label: 'System' },
   ],
 
@@ -32,6 +33,7 @@ const Settings = {
     if (s.tab === 'users') this.usersTab(area, isAdmin);
     else if (s.tab === 'permissions') this.permissionsTab(area);
     else if (s.tab === 'lookups') this.lookupsTab(area);
+    else if (s.tab === 'materialcodes') this.materialCodesTab(area);
     else if (s.tab === 'system') this.systemTab(area, isAdmin);
   },
 
@@ -155,6 +157,20 @@ const Settings = {
       </div>
       <p class="text-xs text-ink-400 mt-3">Lookup values are used throughout the CRM for consistent classification of customers, vendors, products and enquiries. These are managed centrally to ensure data quality.</p>
     `;
+  },
+
+  materialCodesTab(area) {
+    area.innerHTML = `
+      <div class="p-5 rounded-xl border border-brand-200 bg-brand-50/50 flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <div class="font-semibold text-ink-800">Material Code Database — Classification Rules & Abbreviation Master</div>
+          <p class="text-sm text-ink-500 mt-1 max-w-2xl">Manage the SKU classification hierarchy, code-generation formats, required/optional fields per category and the abbreviation mapping that powers auto-generated material codes (e.g. SS = Stainless Steel, SMLS = Seamless, WNRF = Weld Neck Raised Face).</p>
+        </div>
+        ${UI.btn('Open Material Code Setup', { id: 'btn-mc-setup', variant: 'primary', icon: UI.icon('settings', 15) })}
+      </div>
+      <p class="text-xs text-ink-400 mt-3">Only Administrators can edit classification hierarchies, code formats and abbreviation mappings — other roles can view and use material codes across RFQs, quotations and orders per the permissions matrix.</p>
+    `;
+    document.getElementById('btn-mc-setup').onclick = () => { location.hash = '#/materialcodes/setup'; };
   },
 
   systemTab(area, isAdmin) {
